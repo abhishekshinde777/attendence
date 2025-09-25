@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Attendance Management System</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    /* Default background after login */
+    background: linear-gradient(to right, #6dd5ed, #2193b0), url('https://www.transparenttextures.com/patterns/cubes.png');
+    background-attachment: fixed;
+    color: #fff;
+    text-align: center;
+    transition: background 0.5s ease;
+  }
+
+  /* Fullscreen classroom background with dark overlay */
+  body.login-bg {
+    background:
+      linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.4)),
+      url('https://img.freepik.com/premium-photo/back-school-education-concept-classroom-blur-background-young-student-blurry-view-elementary-class-room-kid-teacher-with-chairs-tables-campus_43780-1532.jpg') no-repeat center center fixed;
+    background-size: cover;
+    color: #fff;
+  }
+
+  .container {
+    max-width: 900px;
+    margin: 30px auto;
+    background: rgba(0, 0, 0, 0.7);
+    padding: 20px;
+    border-radius: 12px;
+    color: #fff;
+  }
+
+  h1,
+  h2 {
+    margin: 10px 0;
+  }
+
+  input,
+  button,
+  select {
+    padding: 8px;
+    margin: 8px;
+    border-radius: 6px;
+    border: none;
+  }
+
+  button {
+    background: #ff9800;
+    color: #fff;
+    cursor: pointer;
+    font-weight: bold;
+  }
+
+  button:hover {
+    background: #e68900;
+  }
+
+  table {
+    margin: 20px auto;
+    border-collapse: collapse;
+    width: 90%;
+    background: #fff;
+    color: #000;
+  }
+
+  th,
+  td {
+    padding: 10px;
+    border: 1px solid #ccc;
+    text-align: center;
+  }
+
+  canvas {
+    max-width: 500px;
+    margin: 20px auto;
+    display: block;
+  }
+
+  .hidden {
+    display: none;
+  }
+</style>
+</head>
+<body class="login-bg">
+
+<div class="container" id="loginPage">
+  <h1>Attendance System Login</h1>
+  <select id="roleSelect" onchange="toggleFields()">
+    <option value="teacher">Teacher</option>
+    <option value="student">Student</option>
+  </select><br />
+  <input type="text" id="username" placeholder="Enter Username" /><br />
+  <input type="text" id="rollNo" placeholder="Enter Roll No" /><br />
+  <input type="password" id="password" placeholder="Enter Password" /><br />
+  <button onclick="login()">Login</button>
+  <p id="error"></p>
+</div>
+
+<!-- Teacher Dashboard -->
+<div class="container hidden" id="teacherPage">
+  <h1>Teacher Dashboard</h1>
+
+  <h2>Add Student</h2>
+  <input type="text" id="newRoll" placeholder="Roll No" />
+  <input type="text" id="newName" placeholder="Student Name" />
+  <button onclick="addStudent()">Add Student</button>
+  <p id="studentMsg"></p>
+
+  <h2>Mark Attendance</h2>
+  <input type="date" id="attDate" /><br />
+  <form id="attendanceForm"></form>
+  <button onclick="submitAttendance()">Submit Attendance</button>
+
+  <h2>Attendance Report</h2>
+  <table id="reportTable"></table>
+  <h2>Attendance Pie Chart</h2>
+  <canvas id="attendanceChart"></canvas>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<!-- Student Dashboard -->
+<div class="container hidden" id="studentPage">
+  <h1>Student Dashboard</h1>
+  <h2 id="welcomeStudent"></h2>
+  <table id="studentTable"></table>
+  <h2>Your Attendance Pie Chart</h2>
+  <canvas id="studentChart"></canvas>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<script>
+  const TEACHER_USER = "teacher";
+  const TEACHER_PASS = "123";
+
+  let students = JSON.parse(localStorage.getItem("students")) || [];
+  let attendance = JSON.parse(localStorage.getItem("attendance")) || {};
+  let loggedUser = null;
+  let loggedRole = null;
+  let chart, studentChart;
+
+  function toggleFields() {
+    let role = document.getElementById("roleSelect").value;
+    document.getElementById("rollNo").style.display = role === "student" ? "inline-block" : "none";
+    document.getElementById("password").style.display = role === "teacher" ? "inline-block" : "none";
+  }
+  toggleFields();
+
+  function login() {
+    let role = document.getElementById("roleSelect").value;
+    let username = document.getElementById("username").value.trim();
+    let roll = document.getElementById("rollNo").value.trim();
+    let pass = document.getElementById("password").value.trim();
+
+    if (role === "teacher") {
+      if (username === TEACHER_USER && pass === TEACHER_PASS) {
+        loggedRole = "teacher";
+        loggedUser = username;
+      } else {
+        document.getElementById("error").innerText = "Invalid teacher login!";
+        return;
+      }
+    } else {
+      let stu = students.find((s) => s.roll === roll && s.name === username);
+      if (!stu) {
+        document.getElementById("error").innerText = "Student not found!";
+        return;
+      }
+      loggedRole = "student";
+      loggedUser = stu;
+    }
+    document.getElementById("loginPage").classList.add("hidden");
+
+    // Remove login background class from body
+    document.body.classList.remove("login-bg");
+
+    showDashboard();
+  }
+
+  function logout() {
+    loggedUser = null;
+    loggedRole = null;
+
+    // Show login page container
+    document.getElementById("loginPage").classList.remove("hidden");
+
+    // Add login background back
+    document.body.classList.add("login-bg");
+
+    // Hide dashboards
+    document.getElementById("teacherPage").classList.add("hidden");
+    document.getElementById("studentPage").classList.add("hidden");
+
+    // Clear inputs and error message
+    document.getElementById("username").value = "";
+    document.getElementById("rollNo").value = "";
+    document.getElementById("password").value = "";
+    document.getElementById("error").innerText = "";
+  }
+
+  function showDashboard() {
+    if (loggedRole === "teacher") {
+      document.getElementById("teacherPage").classList.remove("hidden");
+      renderAttendanceForm();
+      renderReport();
+    } else {
+      document.getElementById("studentPage").classList.remove("hidden");
+      document.getElementById("welcomeStudent").innerText = `Welcome ${loggedUser.name} (Roll: ${loggedUser.roll})`;
+      renderStudentReport();
+    }
+  }
+
+  // Add Student
+  function addStudent() {
+    let roll = document.getElementById("newRoll").value.trim();
+    let name = document.getElementById("newName").value.trim();
+    if (!roll || !name) {
+      document.getElementById("studentMsg").innerText = "Enter both fields!";
+      return;
+    }
+    if (students.some((s) => s.roll === roll)) {
+      document.getElementById("studentMsg").innerText = "Roll exists!";
+      return;
+    }
+    students.push({ roll, name, total: 0, present: 0 });
+    localStorage.setItem("students", JSON.stringify(students));
+    document.getElementById("newRoll").value = "";
+    document.getElementById("newName").value = "";
+    document.getElementById("studentMsg").innerText = "Student added!";
+    renderAttendanceForm();
+    renderReport();
+  }
+
+  // Attendance Form
+  function renderAttendanceForm() {
+    let form = document.getElementById("attendanceForm");
+    form.innerHTML = "";
+    students
+      .sort((a, b) => a.roll.localeCompare(b.roll))
+      .forEach((s) => {
+        let div = document.createElement("div");
+        div.innerHTML = `<label>${s.roll}-${s.name}</label>
+        <input type="checkbox" id="att_${s.roll}"> Present`;
+        form.appendChild(div);
+      });
+  }
+
+  // Submit Attendance
+  function submitAttendance() {
+    let date = document.getElementById("attDate").value;
+    if (!date) {
+      alert("Select a date!");
+      return;
+    }
+    if (attendance[date]) {
+      if (!confirm("Overwrite attendance for this date?")) return;
+    }
+    attendance[date] = [];
+    students.forEach((s) => {
+      let present = document.getElementById("att_" + s.roll).checked;
+      s.total++;
+      if (present) s.present++;
+      attendance[date].push({ roll: s.roll, present });
+    });
+    localStorage.setItem("students", JSON.stringify(students));
+    localStorage.setItem("attendance", JSON.stringify(attendance));
+    alert("Attendance saved!");
+    renderReport();
+  }
+
+  // Teacher Report
+  function renderReport() {
+    let table = document.getElementById("reportTable");
+    table.innerHTML = "<tr><th>Roll</th><th>Name</th><th>Total</th><th>Present</th><th>Absent</th><th>%</th></tr>";
+    students.forEach((s) => {
+      let absent = s.total - s.present;
+      let percent = s.total > 0 ? ((s.present / s.total) * 100).toFixed(2) : 0;
+      table.innerHTML += `<tr><td>${s.roll}</td><td>${s.name}</td><td>${s.total}</td><td>${s.present}</td><td>${absent}</td><td>${percent}%</td></tr>`;
+    });
+    // Pie chart
+    if (chart) chart.destroy();
+    let ctx = document.getElementById("attendanceChart");
+    chart = new Chart(ctx, {
+      type: "pie",
+      data: {
+        labels: students.map((s) => `${s.roll}-${s.name}`),
+        datasets: [
+          {
+            data: students.map((s) => (s.total > 0 ? ((s.present / s.total) * 100).toFixed(2) : 0)),
+            backgroundColor: ["#ff6384", "#36a2eb", "#ffcd56", "#4caf50", "#9c27b0", "#ff5722"],
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: "bottom" },
+        },
+      },
+    });
+  }
+
+  // Student Report
+  function renderStudentReport() {
+    let table = document.getElementById("studentTable");
+    table.innerHTML = "<tr><th>Total</th><th>Present</th><th>Absent</th><th>%</th></tr>";
+    let s = loggedUser;
+    let absent = s.total - s.present;
+    let percent = s.total > 0 ? ((s.present / s.total) * 100).toFixed(2) : 0;
+    table.innerHTML += `<tr><td>${s.total}</td><td>${s.present}</td><td>${absent}</td><td>${percent}%</td></tr>`;
+    if (studentChart) studentChart.destroy();
+    let ctx = document.getElementById("studentChart");
+    studentChart = new Chart(ctx, {
+      type: "pie",
+      data: {
+        labels: ["Present", "Absent"],
+        datasets: [
+          {
+            data: [s.present, absent],
+            backgroundColor: ["#4caf50", "#f44336"],
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: "bottom" },
+        },
+      },
+    });
+  }
+</script>
+</body>
+</html>
